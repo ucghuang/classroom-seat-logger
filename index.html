@@ -117,6 +117,11 @@
       flex-direction: column;
       gap: 10px;
     }
+    #statusButtonsContainer {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
     .panel-title { font-size: 0.88rem; font-weight: bold; color: #64748b; margin-bottom: 4px; }
     .btn-status {
       padding: 12px 10px;
@@ -185,17 +190,12 @@
     </div>
   </div>
 
-  <!-- 右側 5 個常規狀態鍵 -->
+  <!-- 右側動態狀態功能面板 -->
   <div class="status-panel">
     <div class="panel-title">課堂狀態選擇（點選即鎖定）</div>
-    <button class="btn-status" onclick="selectStatus('遲到進教室', this)">遲到進教室</button>
-    <button class="btn-status" onclick="selectStatus('上課上廁所', this)">上課上廁所</button>
-    <button class="btn-status" onclick="selectStatus('睡覺', this)">睡覺</button>
-    <button class="btn-status" onclick="selectStatus('沒完成作業', this)">沒完成作業</button>
-    <button class="btn-status" onclick="selectStatus('上課做別的事', this)">上課做別的事</button>
-    <button class="btn-status" onclick="selectStatus('上課不配合', this)">上課不配合</button>
-    <button class="btn-status" onclick="selectStatus('吵鬧不聽勸阻', this)">吵鬧不聽勸阻</button>
-    <button class="btn-status" onclick="selectStatus('未到班', this)">未到班</button>
+    <div id="statusButtonsContainer">
+      <div style="font-size: 0.85rem; color: #94a3b8; text-align: center; padding: 10px;">正在讀取選單設定...</div>
+    </div>
     
     <div class="panel-title" style="margin-top: 10px;">操作即時紀錄</div>
     <div class="log-panel" id="actionLog">待命狀態...</div>
@@ -206,33 +206,65 @@
   // 【重要設定】請填入您的 Google Apps Script Web App 部署網址
   const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwlPW3r-wmt0Dqd6nVEayklIOtoYmP8TVcWnynH5ESMJimzz0hzLW5UOr_yY60INbWy_w/exec";
 
+  // 自動取得目前網頁檔名（若開啟首頁根目錄網址未帶檔名，則預設對應 index.html）
+  const CURRENT_PAGE_NAME = window.location.pathname.split('/').pop() || "index.html";
+
   let currentStatus = null;
   let seatData = [];
   let timetableData = [];
+  let menuData = [];
   let currentCourseName = "非課堂時間";
   let isClassTime = false;         // 是否在上課時間內
   let isTeacherOverride = false;   // 教師手動強制解鎖標記
 
   async function initSystem() {
     try {
-      addLog("連線試算表讀取資料...");
+      addLog(`連線試算表讀取資料（頁面識別：${CURRENT_PAGE_NAME}）...`);
       const res = await fetch(`${WEB_APP_URL}?action=init`);
       const data = await res.json();
       
       if (data.status === "success") {
-        seatData = data.seats;
-        timetableData = data.timetable;
+        seatData = data.seats || [];
+        timetableData = data.timetable || [];
+        menuData = data.menus || [];
+
         renderSeats();
-        updateCourseAndTime();
+        renderStatusButtons(); // 動態建立右側狀態按鈕
+        updateCourseAndTime(); // 依當前時間決定解鎖或鎖定按鈕
         setInterval(updateCourseAndTime, 20000); // 每 20 秒重新核對時間與課表
-        addLog("座位名冊與課表載入完成。");
+        addLog("座位名冊、課表與選單設定載入完成。");
       } else {
         throw new Error("試算表格式異常");
       }
     } catch (err) {
       addLog("連線失敗：" + err.message);
       document.getElementById('seatGrid').innerHTML = '<div style="grid-column: span 6; text-align: center; color: #ef4444; padding: 25px;">讀取失敗，請確認 WEB_APP_URL 是否正確。</div>';
+      document.getElementById('statusButtonsContainer').innerHTML = '<div style="font-size: 0.85rem; color: #ef4444; text-align: center;">選單載入失敗</div>';
     }
+  }
+
+  // 【新增】依據「選單設定」工作表動態生成右側按鈕
+  function renderStatusButtons() {
+    const container = document.getElementById('statusButtonsContainer');
+    container.innerHTML = '';
+
+    // 篩選 A 欄符合當前網頁名稱 (如 index.html) 的資料，並取出 B 欄選項
+    const pageOptions = menuData
+      .filter(item => item.page === CURRENT_PAGE_NAME)
+      .map(item => item.option);
+
+    if (pageOptions.length === 0) {
+      container.innerHTML = `<div style="font-size: 0.85rem; color: #ef4444; text-align: center;">在「選單設定」中找不到對應 <b>${CURRENT_PAGE_NAME}</b> 的選項</div>`;
+      return;
+    }
+
+    pageOptions.forEach(optionText => {
+      const btn = document.createElement('button');
+      btn.className = 'btn-status';
+      btn.innerText = optionText;
+      btn.onclick = () => selectStatus(optionText, btn);
+      container.appendChild(btn);
+    });
   }
 
   function renderSeats() {
@@ -360,9 +392,6 @@
       }
     }
   }
-
-  // 教師手動強制解鎖（防學生亂按，給老師下課補登用）
- 
 
   function addLog(msg) {
     const logBox = document.getElementById('actionLog');
