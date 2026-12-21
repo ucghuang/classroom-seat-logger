@@ -104,6 +104,21 @@
       box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
     }
 
+    .btn-export {
+      margin-top: 6px;
+      padding: 10px;
+      border: 2px solid #86efac;
+      background: #f0fdf4;
+      color: #166534;
+      font-size: 0.9rem;
+      font-weight: bold;
+      border-radius: 6px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+    .btn-export:hover { background: #dcfce7; border-color: #4ade80; }
+
     .log-panel {
       margin-top: 10px;
       padding: 8px;
@@ -141,9 +156,8 @@
   <div class="status-panel">
     <div class="panel-title">課堂狀態選擇（點選即鎖定）</div>
     <button class="btn-status" onclick="selectStatus('聯絡本未交', this)">聯絡本未交</button>
-    <button class="btn-status" onclick="selectStatus('歷史習作未完成', this)">歷史習作未完成</button>
-    <button class="btn-status" onclick="selectStatus('歷史講義未完成', this)">歷史講義未完成</button>
-	<button class="btn-status" onclick="selectStatus('地理作業未完成', this)">地理作業未完成</button>
+    <button class="btn-status" onclick="selectStatus('歷史作業未完成', this)">歷史作業未完成</button>
+    <button class="btn-status" onclick="selectStatus('地理作業未完成', this)">地理作業未完成</button>
     <button class="btn-status" onclick="selectStatus('公民作業未完成', this)">公民作業未完成</button>
     <button class="btn-status" onclick="selectStatus('國文作業未完成', this)">國文作業未完成</button>
     <button class="btn-status" onclick="selectStatus('英文作業未完成', this)">英文作業未完成</button>
@@ -151,6 +165,7 @@
     <button class="btn-status" onclick="selectStatus('理化作業未完成', this)">理化作業未完成</button>
     <button class="btn-status" onclick="selectStatus('藝能科作業未完成', this)">藝能科作業未完成</button>
 
+    <button class="btn-export" id="exportCsvBtn" onclick="exportSeatsCsv()">輸出座位 CSV（旋轉180°）</button>
 
     <div class="panel-title" style="margin-top: 10px;">操作即時紀錄</div>
     <div class="log-panel" id="actionLog">待命狀態...</div>
@@ -211,6 +226,57 @@
       }
       gridEl.appendChild(card);
     }
+  }
+
+  // 輸出旋轉 180 度的座位表 CSV（每排兩列：上列座號、下列姓名）
+  function exportSeatsCsv() {
+    if (!seatData || seatData.length === 0) {
+      addLog("尚未載入座位資料，無法輸出 CSV。");
+      alert("尚未載入座位資料，請稍後再試！");
+      return;
+    }
+
+    const cols = 6;
+    const rows = 8;
+    const csvRows = [];
+
+    // 旋轉 180 度：原本 1~48（左前到右後）反轉為 48~1（左前變右後）
+    // 每排輸出兩列：上一列為座號、下一列為姓名，空位輸出 ""
+    for (let r = rows - 1; r >= 0; r--) {
+      const seatNoRow = [];
+      const nameRow = [];
+
+      for (let c = cols - 1; c >= 0; c--) {
+        const gridId = r * cols + c + 1;
+        const student = seatData.find(s => Number(s.gridId) === gridId) || { seatNo: 0, name: '空位' };
+        const stuName = student.name ? String(student.name).trim() : '';
+        const stuSeat = (student.seatNo !== undefined && student.seatNo !== null) ? String(student.seatNo).trim() : '';
+        const isEmpty = !stuName || stuName === '空位' || student.seatNo == 0;
+
+        seatNoRow.push(`"${isEmpty ? '' : stuSeat.replace(/"/g, '""')}"`);
+        nameRow.push(`"${isEmpty ? '' : stuName.replace(/"/g, '""')}"`);
+      }
+
+      csvRows.push(seatNoRow.join(','));
+      csvRows.push(nameRow.join(','));
+    }
+
+    // 加上 UTF-8 BOM 確保 Excel 開啟中文不亂碼
+    const csvContent = '\uFEFF' + csvRows.join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `班級座位表_旋轉180度_${dateStr}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    addLog(`已輸出旋轉 180 度之座位表 CSV（${link.download}）。`);
   }
 
   // 點選右側狀態（切換為鎖定模式）
