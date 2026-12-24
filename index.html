@@ -308,7 +308,7 @@
       if (result.status === "success") {
         cardElement.classList.remove('sending');
         cardElement.classList.add('success');
-        //addLog(`成功送達: ${student.name} ➔ ${result.mailStatus}`);
+        addLog(`成功送達: ${student.name} ➔ ${result.mailStatus}`);
         setTimeout(() => cardElement.classList.remove('success'), 1200);
       } else {
         throw new Error(result.message);
